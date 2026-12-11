@@ -112,16 +112,60 @@ def top_down_collision(particle: ParticleClass):
         particle.v[1] *= -1
 
 def left_right_collision(particle: ParticleClass):
-    """ verzorgen van botsingen met wand links en rechts, die als zuiger kunnen bewegen """
-    global box_length, v_piston, impulse_outward, work
-    if particle.r[0] > box_length/2 - particle.R:
-        # kopieer de correcte code van de functie zoals je die in het vorige werkblad hebt opgesteld
-        ### YOUR CODE HERE ###
-    elif particle.r[0] < -box_length/2 + particle.R:
-        # kopieer de correcte code van de functie zoals je die in het vorige werkblad hebt opgesteld
-        ### YOUR CODE HERE ###
+    """ verzorgen van botsingen met wand links en rechts,
+        die als zuiger kunnen werken """
 
-    return temp
+    global box_length, v_piston
+    global impulse_outward, work
+
+    if particle.r[0] > box_length/2 - particle.R:
+
+        particle.r[0] = box_length/2 - particle.R
+
+        E_before = (
+            0.5 * particle.m
+            * np.dot(particle.v, particle.v)
+        )
+
+        vx_old = particle.v[0]
+
+        particle.v[0] = 2*v_piston - particle.v[0]
+
+        impulse_outward += abs(
+            particle.m * (particle.v[0] - vx_old)
+        )
+
+        E_after = (
+            0.5 * particle.m
+            * np.dot(particle.v, particle.v)
+        )
+
+        work += E_after - E_before
+
+    elif particle.r[0] < -box_length/2 + particle.R:
+
+        particle.r[0] = -box_length/2 + particle.R
+
+        E_before = (
+            0.5 * particle.m
+            * np.dot(particle.v, particle.v)
+        )
+
+        vx_old = particle.v[0]
+
+        particle.v[0] = -2*v_piston - particle.v[0]
+
+        impulse_outward += abs(
+            particle.m * (particle.v[0] - vx_old)
+        )
+
+        E_after = (
+            0.5 * particle.m
+            * np.dot(particle.v, particle.v)
+        )
+
+        work += E_after - E_before
+
         
 def handle_collisions(particles):
     """ alle onderlinge botsingen afhandelen voor deeltjes in lijst """
@@ -149,6 +193,44 @@ def take_time_step(particles):
     handle_collisions(particles)
     handle_walls(particles)  
 
+```
+
+```python
+def temperature(particles) -> float:
+    v2_mean = np.mean([
+        np.dot(p.v, p.v)
+        for p in particles
+    ])
+    return 0.5 * v2_mean
+
+def create_particles(particles):
+    """ Leegmaken en opnieuw aanmaken van deeltjes in lijst """
+    global box_length, box_height
+
+    particles.clear()
+
+    for _ in range(N):
+        vx = np.random.uniform(-V_0, V_0)
+        vy = np.random.choice([-1, 1]) * np.sqrt(V_0**2 - vx**2)
+
+        x = np.random.uniform(
+            -box_length/2 + RADIUS,
+            box_length/2 - RADIUS
+        )
+
+        y = np.random.uniform(
+            -box_height/2 + RADIUS,
+            box_height/2 - RADIUS
+        )
+
+        particles.append(
+            ParticleClass(
+                m=1.0,
+                v=[vx, vy],
+                r=[x, y],
+                R=RADIUS
+            )
+        )
 ```
 
 ## Test code
@@ -237,13 +319,32 @@ def top_down_collision(particle: ParticleClass) -> None:
         kin_voor = particle.kin_energy
         particle.r[1] = box_height/2 - particle.R
         particle.v[1] *= -1
-        ### YOUR CODE HERE ###
+        if set_temp > 0:
+            particle.v *= np.sqrt(
+                set_temp / temperature(particles)
+            )
+
+        impulse_outward += abs(
+            particle.momentum[1] - particle.m * v_voor[1]
+        )
+
+        heat += particle.kin_energy - kin_voor
     elif particle.r[1] < -box_height/2 + particle.R:
         v_voor = particle.v
         kin_voor = particle.kin_energy
         particle.r[1] = -box_height/2 + particle.R
         particle.v[1] *= -1
-        ### YOUR CODE HERE ###
+        if set_temp > 0:
+            particle.v *= np.sqrt(
+                set_temp / temperature(particles)
+            )
+
+        impulse_outward += abs(
+            particle.momentum[1] - particle.m * v_voor[1]
+        )
+
+        heat += particle.kin_energy - kin_voor
+
 ```
 
 Met deze nieuwe definitie van de functies, draaien we een simulatie waarin we zowel de temperatuur als de druk plotten als functie van het volume.
@@ -352,12 +453,63 @@ print(n_init)
 print(a_init)
 ```
 
+```python
+p0 = np.mean(pressures[100:110])
+p1 = np.mean(pressures[-10:])
+V0 = np.mean(volumes[100:110])
+V1 = np.mean(volumes[-10:])
+
+n_init = -np.log(p0/p1) / np.log(V0/V1)
+a_init = p0 * V0**(n_init)
+print(n_init)
+print(a_init)
+```
+
 ```python tags=["NB6_9"]
 def power_law(vol, a, b, n):
     return a * (vol-b)**n    
 
-### YOUR CODE HERE ###
+pars, cov = curve_fit(
+    power_law,
+    volumes,
+    pressures,
+    p0=[a_init, 0, n_init]
+)
 
+a_fit, b_fit, n_fit = pars
+
+print("a =", a_fit)
+print("b =", b_fit)
+print("n =", n_fit)
+
+plt.figure(figsize=(8,6))
+
+plt.plot(
+    volumes,
+    pressures,
+    ".",
+    markersize=2,
+    label="Simulation"
+)
+
+vol_fit = np.linspace(
+    np.min(volumes),
+    np.max(volumes),
+    500
+)
+
+plt.plot(
+    vol_fit,
+    power_law(vol_fit, *pars),
+    "r",
+    linewidth=2,
+    label="Fit"
+)
+
+plt.xlabel("Volume")
+plt.ylabel("Pressure")
+plt.legend()
+plt.show()
 ```
 
 Als alles klopt, zie je dat de exponent van dit $(P,V)$-diagram heel dicht in de buurt zit van het gedrag dat je verwacht. Als je goed kijkt zie je dat de temperatuur voor kleinere volumes een steeds grotere afwijking vertoont. 
@@ -368,7 +520,7 @@ Als je ervan uit kan gaan dat de afvoer van warmte evenredig is met het verschil
 ```
 
 ```{solution} ex-thermostat-06
-### YOUR CODE HERE ###
+omdat de compressie bij deze kleine volumes sneller energie toevoegt dan de thermostaat kan afvoeren. omdat de warmte afvoer evenredig is met de temperatuur verschil, wordt de thermostaat minder effectief en stijgt de temperatuur.
 ```
 
 
@@ -384,13 +536,16 @@ Om het jezelf makkelijker te maken kun je de verschillende grootheden onafhankel
 
 ```python tags=["NB6_10"]
 plt.figure()
-plt.xlabel('Volume [nm$^{2}$]')
+
+plt.xlabel('Volume [nm$^2$]')
 plt.ylabel('Energy [J]')
 
-# maak de juiste combinatie van `temperatures`, `works`, en `heats` die contstant is. Let daarbij netjes op de eenheden. 
-# plot deze combinatie als functie van de `volumes`.
+check = N * temperatures - works - heats
 
-### YOUR CODE HERE ###
+plt.plot(volumes, check)
+
+plt.grid()
+plt.show()
 ```
 
 In het boek wordt uitgelegd dat er maar twee vormen van energieoverdracht zijn van een systeem naar de omgeving. Dit kan via warmteoverdracht of via arbeid.
