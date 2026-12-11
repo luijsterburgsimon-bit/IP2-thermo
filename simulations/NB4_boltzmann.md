@@ -161,11 +161,27 @@ Maak een alternatieve vorm van de functie `create_particles` die alle deeltjes e
 
 ```python tags=["NB4_uniform_particles"]
 # jouw antwoord
-
 def create_uniform_particles(particles):
-    """ Leegmaken en opnieuw aanmaken van deeltjes met uniforme snelheid in lijst """
+    """Leegmaken en opnieuw aanmaken van deeltjes met uniforme snelheid"""
+
     particles.clear()
-    ### YOUR CODE HERE ###
+
+    for i in range(N):
+
+        pos = np.random.uniform(
+            -BOX_SIZE_0/2 + RADIUS,
+            BOX_SIZE_0/2 - RADIUS,
+            2
+        )
+
+        particles.append(
+            ParticleClass(
+                m=1.0,
+                v=[0, V_0],
+                r=pos,
+                R=RADIUS
+            )
+        )
 ```
 
 
@@ -177,10 +193,39 @@ Creëer `N` deeltjes met deze functie en plot hiervan de kinetische energie in d
 ```python tags=["NB4_numsteps"]
 # Jouw antwoord
 
-#def calculate_num_steps():
-#    return ...
+def calculate_num_steps():
+    return int(2 * BOX_SIZE_0 / (V_0 * DT))
 
-### YOUR CODE HERE ###
+particles = []
+create_uniform_particles(particles)
+
+num_steps = calculate_num_steps()
+
+E_x = []
+E_y = []
+times = []
+
+for i in range(num_steps):
+
+    take_time_step(particles)
+
+    Ex = sum(0.5 * p.m * p.v[0]**2 for p in particles)
+    Ey = sum(0.5 * p.m * p.v[1]**2 for p in particles)
+
+    E_x.append(Ex)
+    E_y.append(Ey)
+    times.append(i * DT)
+
+plt.figure()
+
+plt.plot(times, E_x, label="x-richting")
+plt.plot(times, E_y, label="y-richting")
+
+plt.xlabel("tijd")
+plt.ylabel("kinetische energie")
+plt.legend()
+
+plt.show()
 ```
 
 <!-- #region tags=[] -->
@@ -349,14 +394,9 @@ Maak een fit van het histogram dat je hierboven hebt gemaakt en haal hieruit de 
 
 ```python tags=["NB4_maxwell2d"]
 # Jouw antwoord
-
 particles = []
 num_bins = 20
 tot_counts = np.zeros(num_bins, dtype=float)
-
-plt.figure()
-plt.xlabel('Speed')
-plt.ylabel('Count')
 
 create_uniform_particles(particles)
 
@@ -369,8 +409,30 @@ for i in range(5000):
 
 norm_counts = tot_counts / 20
 
-def maxwell2d(v,a):
-### YOUR CODE HERE ###
+def maxwell2d(v, T):
+    return (v/T) * np.exp(-(v**2)/(2*T))
+
+bin_centers = (bins[:-1] + bins[1:]) / 2
+
+pars, cov = curve_fit(maxwell2d, bin_centers, norm_counts, p0=[10])
+
+T_fit = pars[0]
+v_fit = np.linspace(0, bins[-1], 200)
+
+plt.figure()
+plt.scatter(bin_centers, norm_counts, label='Histogram')
+plt.plot(v_fit, maxwell2d(v_fit, T_fit), 'r', label=f'Fit: T={T_fit:.2f}')
+plt.xlabel('Speed')
+plt.ylabel('Probability density')
+plt.legend()
+plt.show()
+
+print(f"Temperatuur = {T_fit:.3f}")
+
+speeds = np.array([np.linalg.norm(p.v) for p in particles])
+
+print("gemiddelde snelheid =", np.mean(speeds))
+print("gemiddelde v^2 =", np.mean(speeds**2))
 ```
 
 ```{exercise}
@@ -390,5 +452,117 @@ We kunnen deze opdracht makkelijk uitbreiden door de deeltjes van verschillende 
 ```
 
 ```python tags=["NB4_excellent"]
+# Exercise 5 - Uitbreiding met twee massa's
 
+particles = []
+create_uniform_particles(particles)
+
+# helft van de deeltjes zwaar maken
+for i, p in enumerate(particles):
+    if i < len(particles)//2:
+        p.m = 4.0
+    else:
+        p.m = 1.0
+
+# systeem laten evolueren
+for i in range(20000):
+    take_time_step(particles)
+
+# snelheden verzamelen per massa
+speeds_m1 = []
+speeds_m4 = []
+
+for p in particles:
+    speed = np.linalg.norm(p.v)
+
+    if p.m == 1.0:
+        speeds_m1.append(speed)
+    else:
+        speeds_m4.append(speed)
+
+# gewone snelheidsverdeling
+plt.figure(figsize=(8,5))
+
+plt.hist(
+    speeds_m1,
+    bins=20,
+    density=True,
+    alpha=0.6,
+    label='m = 1'
+)
+
+plt.hist(
+    speeds_m4,
+    bins=20,
+    density=True,
+    alpha=0.6,
+    label='m = 4'
+)
+
+plt.xlabel('Speed')
+plt.ylabel('Probability density')
+plt.title("Snelheidsverdeling voor verschillende massa's")
+plt.legend()
+plt.show()
+
+# herschaalde grootheid sqrt(m)*v
+scaled_speeds_m1 = [
+    np.sqrt(p.m) * np.linalg.norm(p.v)
+    for p in particles
+    if p.m == 1.0
+]
+
+scaled_speeds_m4 = [
+    np.sqrt(p.m) * np.linalg.norm(p.v)
+    for p in particles
+    if p.m == 4.0
+]
+
+# histogram van herschaalde grootheid
+plt.figure(figsize=(8,5))
+
+plt.hist(
+    scaled_speeds_m1,
+    bins=20,
+    density=True,
+    alpha=0.6,
+    label=r'$m=1$'
+)
+
+plt.hist(
+    scaled_speeds_m4,
+    bins=20,
+    density=True,
+    alpha=0.6,
+    label=r'$m=4$'
+)
+
+plt.xlabel(r'$\sqrt{m}\,v$')
+plt.ylabel('Probability density')
+plt.title('Herschaalde snelheidsverdeling')
+plt.legend()
+plt.show()
+
+# controle van equipartitie
+KE_m1 = [
+    0.5 * p.m * np.dot(p.v, p.v)
+    for p in particles
+    if p.m == 1.0
+]
+
+KE_m4 = [
+    0.5 * p.m * np.dot(p.v, p.v)
+    for p in particles
+    if p.m == 4.0
+]
+
+print("Gemiddelde snelheid (m=1):", np.mean(speeds_m1))
+print("Gemiddelde snelheid (m=4):", np.mean(speeds_m4))
+print("Gemiddelde KE (m=1):", np.mean(KE_m1))
+print("Gemiddelde KE (m=4):", np.mean(KE_m4))
+```
+
+```python
+# als eigen extra uitbreiding zou je de snelheidsverdeling kunnen testen voor
+# 3 verschillende massa's.
 ```
