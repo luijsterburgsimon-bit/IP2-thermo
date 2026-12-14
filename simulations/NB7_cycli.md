@@ -88,60 +88,138 @@ Neem de functies die je in werkblad 5 hebt geprogrammeerd voor `left_right_colis
 
 
 ```python tags=["NB7_cell3"]
+def temperature(particles) -> float:
+    v2_mean = np.mean([
+        np.dot(p.v, p.v)
+        for p in particles
+    ])
+    return 0.5 * v2_mean
+
+
+def create_particles(particles):
+    """ Leegmaken en opnieuw aanmaken van deeltjes in lijst """
+    global box_length, box_height
+
+    particles.clear()
+
+    for _ in range(N):
+        vx = np.random.uniform(-V_0, V_0)
+        vy = np.random.choice([-1, 1]) * np.sqrt(V_0**2 - vx**2)
+
+        x = np.random.uniform(
+            -box_length/2 + RADIUS,
+            box_length/2 - RADIUS
+        )
+
+        y = np.random.uniform(
+            -box_height/2 + RADIUS,
+            box_height/2 - RADIUS
+        )
+
+        particles.append(
+            ParticleClass(
+                m=1.0,
+                v=[vx, vy],
+                r=[x, y],
+                R=RADIUS
+            )
+        )
+
+
 def top_down_collision(particle: ParticleClass):
     """ verzorgen van botsingen met wand boven en onder, die als thermostaat kunnen werken """
     global box_height, set_temp, impulse_outward, heat
+
     if particle.r[1] > box_height/2 - particle.R:
-        v_voor = particle.v
+        v_voor = particle.v.copy()
         kin_voor = particle.kin_energy
         particle.r[1] = box_height/2 - particle.R
         particle.v[1] *= -1
-        ### YOUR CODE HERE ###
+
+        if set_temp > 0:
+            particle.v *= np.sqrt(set_temp / temperature(particles))
+
+        impulse_outward += abs(particle.momentum[1] - particle.m * v_voor[1])
+        heat += particle.kin_energy - kin_voor
+
     elif particle.r[1] < -box_height/2 + particle.R:
-        v_voor = particle.v
+        v_voor = particle.v.copy()
         kin_voor = particle.kin_energy
         particle.r[1] = -box_height/2 + particle.R
         particle.v[1] *= -1
-        ### YOUR CODE HERE ###
-        
+
+        if set_temp > 0:
+            particle.v *= np.sqrt(set_temp / temperature(particles))
+
+        impulse_outward += abs(particle.momentum[1] - particle.m * v_voor[1])
+        heat += particle.kin_energy - kin_voor
+
+
 def left_right_collision(particle: ParticleClass):
     """ verzorgen van botsingen met wand links en rechts, die als zuiger kunnen bewegen """
     global box_length, v_piston, impulse_outward, work
-    if particle.r[0] > box_length/2 - particle.R:
-        # kopieer de correcte code van de functie zoals je die in werkblad 5 hebt opgesteld
-        ### YOUR CODE HERE ###
-    elif particle.r[0] < -box_length/2 + particle.R:
-        # kopieer de correcte code van de functie zoals je die in werkblad 5 hebt opgesteld
-        ### YOUR CODE HERE ###
 
-    return temp
-        
+    if particle.r[0] > box_length/2 - particle.R:
+        particle.r[0] = box_length/2 - particle.R
+
+        E_before = particle.kin_energy
+        vx_old = particle.v[0]
+
+        particle.v[0] = 2*v_piston - particle.v[0]
+
+        impulse_outward += abs(particle.m * (particle.v[0] - vx_old))
+
+        E_after = particle.kin_energy
+        work += E_after - E_before
+
+    elif particle.r[0] < -box_length/2 + particle.R:
+        particle.r[0] = -box_length/2 + particle.R
+
+        E_before = particle.kin_energy
+        vx_old = particle.v[0]
+
+        particle.v[0] = -2*v_piston - particle.v[0]
+
+        impulse_outward += abs(particle.m * (particle.v[0] - vx_old))
+
+        E_after = particle.kin_energy
+        work += E_after - E_before
+
+
 def handle_collisions(particles):
     """ alle onderlinge botsingen afhandelen voor deeltjes in lijst """
     num_particles = len(particles)
+
     for i in range(num_particles):
         for j in range(i+1, num_particles):
             if collide_detection(particles[i], particles[j]):
                 particle_collision(particles[i], particles[j])
 
+
 def handle_walls(particles):
     """ botsing met wanden controleren voor alle deeltjes in lijst en gemiddeld bepaling druk """
-    global pressure, impulse_outward, box_height, box_length   # om pressure buiten de functie te kunnen gebruiken
+    global pressure, impulse_outward, box_height, box_length
+
     impulse_outward = 0.0
+
     for p in particles:
         left_right_collision(p)
-        top_down_collision(p)    
-    pressure = 0.95 * pressure + 0.05 * impulse_outward / ((2 * box_length + 2 * box_height) * DT) 
-    
+        top_down_collision(p)
+
+    pressure = 0.95 * pressure + 0.05 * impulse_outward / ((2 * box_length + 2 * box_height) * DT)
+
+
 def take_time_step(particles):
     """ zet tijdstap voor een lijst deeltjes en verwerk alle botsingen onderling en met wanden """
     global box_length, v_piston
-    box_length += 2 * v_piston * DT # zowel links als rechts zuiger
+
+    box_length += 2 * v_piston * DT
+
     for p in particles:
         p.update_position()
-    handle_collisions(particles)
-    handle_walls(particles)  
 
+    handle_collisions(particles)
+    handle_walls(particles)
 ```
 
 ## Test code
@@ -219,7 +297,12 @@ def top_collision(particle: ParticleClass):
         kin_voor = particle.kin_energy
         particle.r[1] = box_height/2 - particle.R
         particle.v[1] *= -1
-        ### YOUR CODE HERE ###
+
+        if hi_temp > 0:
+            particle.v *= np.sqrt(hi_temp / temperature(particles))
+
+        impulse_outward += abs(particle.momentum[1] - particle.m * v_voor[1])
+        hi_heat += particle.kin_energy - kin_voor
 
 def down_collision(particle: ParticleClass):
     """ verzorgen van botsingen met wand onder, die als thermostaat naar een lage temperatuur werkt """
@@ -229,9 +312,12 @@ def down_collision(particle: ParticleClass):
         kin_voor = particle.kin_energy
         particle.r[1] = -box_height/2 + particle.R
         particle.v[1] *= -1
-        ### YOUR CODE HERE ###
+        if lo_temp > 0:
+            particle.v *= np.sqrt(lo_temp / temperature(particles))
 
-# pas onderstaande functie niet aan
+        impulse_outward += abs(particle.momentum[1] - particle.m * v_voor[1])
+        lo_heat += particle.kin_energy - kin_voor
+
 def handle_walls(particles):
     """ botsing met wanden controleren voor alle deeltjes in lijst en gemiddeld bepaling druk """
     global pressure, impulse_outward, box_height, box_length   # om pressure buiten de functie te kunnen gebruiken
@@ -319,7 +405,7 @@ Hint: Als je het aantal stappen wilt aanpassen moet je bovenstaande simulate nat
 ```
 
 ```python tags=["NB7_cell8"]
-N2_steps = 0 #kies je waarde voor het aantal tijdstappen
+N2_steps = 10000 #kies je waarde voor het aantal tijdstappen
 ### YOUR CODE HERE ###
 
 # we maken de arrays met de meetwaarden leeg voor de nieuwe simulatie 
@@ -373,9 +459,12 @@ Zet de cyclus nu voort met decompressie. Maak gebruik van de code die we voor de
 
 ```python tags=["NB7_cell9"]
 N3_steps = 0
-# Hier jouw code
 
-### YOUR CODE HERE ###
+# Thermostaat bovenwand uitschakelen
+hi_temp = -abs(hi_temp)
+
+# Zuigers naar buiten laten bewegen
+v_piston = -V_PISTON_0
 ```
 
 ### Warmteoverdracht vanuit het koude bad
@@ -389,7 +478,29 @@ Gebruik nu de code die we in de tweede fase van de cyclus gebruikt hebben en pas
 
 ```python tags=["NB7_cell10"]
 N4_steps = 0 #kies je waarde voor het aantal tijdstappen
-### YOUR CODE HERE ###
+
+# Zuigers stilzetten
+v_piston = 0
+
+# Koude thermostaat inschakelen
+lo_temp = abs(lo_temp)
+
+# Arrays aanmaken
+volumes = np.zeros(N4_steps, dtype=float)
+pressures = np.zeros(N4_steps, dtype=float)
+temperatures = np.zeros(N4_steps, dtype=float)
+lo_heats = np.zeros(N4_steps, dtype=float)
+hi_heats = np.zeros(N4_steps, dtype=float)
+works = np.zeros(N4_steps, dtype=float)
+
+# Simulatie uitvoeren
+for i in range(N4_steps):
+    take_time_step(particles)
+
+    volumes[i] = box_length * box_height
+    pressures[i] = pressure
+    temperatures[i] = temperature(particles)
+    lo_heats[i] = lo_heat
 ```
 
 ### Cyclus en efficiëntie
@@ -402,9 +513,7 @@ Bereken uit deze getallen de COP van de warmtepomp.
 ```
 
 ```python tags=["NB7_cell11"]
-COP = 0 # hier jouw berekening
-
-### YOUR CODE HERE ###
+COP = -hi_heat / work 
 
 print(COP)
 ```
@@ -466,7 +575,42 @@ i = 0 # counter voor het bijhouden van de huidige stap
 # de vierde fase is een decompressie met thermisch contact aan de onderwand 
 # tot de zuigerwand het maximale volume heeft bereikt
 
-### YOUR CODE HERE ###
+fase = 1
+
+for i in range(NC_steps):
+
+    if fase == 1:
+        # Adiabatische compressie
+        if temperature(particles) >= abs(hi_temp):
+            hi_temp = abs(hi_temp)
+            fase = 2
+
+    elif fase == 2:
+        # Isotherme compressie
+        if box_length <= BOX_SIZE_0 / 2:
+            hi_temp = -abs(hi_temp)
+            v_piston = -V_PISTON_0
+            fase = 3
+
+    elif fase == 3:
+        # Adiabatische decompressie
+        if temperature(particles) <= abs(lo_temp):
+            lo_temp = abs(lo_temp)
+            fase = 4
+
+    # Tijdstap uitvoeren
+    take_time_step(particles)
+
+    # Meetwaarden opslaan
+    volumes[i] = box_length * box_height
+    pressures[i] = pressure
+    temperatures[i] = temperature(particles)
+    lo_heats[i] = lo_heat
+    hi_heats[i] = hi_heat
+    works[i] = work
+
+    if i % 500 == 0:
+        print('busy, step:', i)
 
 # nu plotten we twee grafieken
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9, 3))
@@ -493,9 +637,7 @@ Bereken uit deze getallen de COP van de warmtepomp.
 ```
 
 ```python tags=["NB7_cell13"]
-COP = 0 # hier jouw berekening
-
-### YOUR CODE HERE ###
+COP = -hi_heat / work 
 
 print(COP)
 ```
@@ -507,6 +649,8 @@ Je zult zien dat de COP niet overeenkomt met de theorie.
 Welke waarde verwacht je voor de COP en waarom krijgen we die hier niet uit de simulatie? 
 ```
 
-```python tags=["NB7_cell14"]
+<!-- #region tags=["NB7_cell14"] -->
+**Antwoord 11**
 
-```
+De theoretische COP van een Carnot-warmtepomp is 2, aangezien de temperatuur van het warmte bad twee keer zo hoog is als die van het koude bad. De gesimuleerde COP wijkt hiervan af doordat de simulatie slechts 40 deeltjes bevat, waardoor statistische fluctuaties optreden. Daarnaast zijn de processen niet volledig reversibel en blijft de temperatuur tijdens de isotherme processen niet exact constant. Ook sluit de cyclus niet perfect, waardoor de berekende arbeid en warmteoverdracht afwijken van de theoretische waarden. 
+<!-- #endregion -->
