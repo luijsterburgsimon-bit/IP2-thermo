@@ -138,11 +138,24 @@ k = 1.381e-23 # Boltzmann constant (J/K)
 T = 5800
 a = h * c / (k * T) # vereenvoudiging van de som
 
-# Functie
-
 def E_T(l0, N):
-    E = 0 
-### YOUR CODE HERE ###
+    E = 0
+    for i in range(1, N + 1):
+        lam = i * l0
+        E += 1 / (lam**5 * np.expm1(a / lam))
+    return E * 2 * np.pi * h * c**2 * l0
+
+E_1 = E_T(10e-9, 300)
+E_2 = E_T(3e-9, 1000)
+
+sigma = 2 * np.pi**5 * k**4 / (15 * h**3 * c**2)
+E_theorie = sigma * T**4
+
+print("Riemannsom 10 nm:", E_1)
+print("Riemannsom 3 nm:", E_2)
+print("Theoretische waarde:", E_theorie)
+print("Afwijking 10 nm:", abs(E_1 - E_theorie) / E_theorie * 100, "%")
+print("Afwijking 3 nm:", abs(E_2 - E_theorie) / E_theorie * 100, "%")
 ```
 
 ## Bepaling optimale bandgap-energie van een fotovoltaïsche zonnecel
@@ -196,7 +209,13 @@ T = 5800
 a = h * c / (k * T) # vereenvoudiging van de som
 
 def E_T_2(l0,  Eg):
-### YOUR CODE HERE ###
+    N = int(h * c / (Eg * l0))
+    E = 0
+    for i in range(1, N + 1):
+        lam = i * l0
+        E += 1 / (lam**4 * np.expm1(a / lam))
+    return E * 2 * np.pi * c * Eg * l0
+
 #Eg = 1.1eV
 Eg = 1.1*1.602*10**(-19)
 b_1 = E_T_2(10e-9, Eg)
@@ -205,8 +224,24 @@ print(b_1)
 
 ```python tags=["NB9_optimum"]
 E_g = 1.602E-19 * np.linspace(0.5, 2, 1000)
-E_g_T = np.array([])
+E_g_T = np.array([E_T_2(10e-9, Eg) for Eg in E_g])
 
-# jouw code hier
-print('Optimum bij', optimum, 'eV')
+index = np.argmax(E_g_T)
+optimum = E_g[index] / 1.602e-19
+
+print("Optimum bij", optimum, "eV")
+
+plt.figure(figsize=(8, 5))
+plt.plot(E_g / 1.602e-19, E_g_T)
+plt.axvline(optimum, color="red", linestyle="--", label=f"Optimum = {optimum:.3f} eV")
+plt.xlabel("Bandgap-energie (eV)")
+plt.ylabel("Geleverde energie (W/m²)")
+plt.title("Optimale bandgap-energie zonnecel")
+plt.grid()
+plt.legend()
+plt.show()
+```
+
+```python
+
 ```
